@@ -11,6 +11,18 @@ internal data class SpeechCue(val startMs: Long, val endMs: Long, val text: Stri
     val key: String get() = "$startMs:$endMs:$language:$text"
 }
 internal data class SpeechPart(val text: String, val language: String)
+internal fun speechRequestKey(cue: SpeechCue,parts: List<SpeechPart>): String =
+    "${cue.startMs}:${cue.endMs}:" + parts.joinToString("|") { "${it.language}:${it.text}" }
+internal fun waitsForSpeechTranslation(mode: String,original: SpeechCue?,translation: SpeechCue?,target: String,state: String): Boolean =
+    mode in listOf("auto","translated","both") && original!=null && translation==null &&
+        original.language.substringBefore('-')!=target.substringBefore('-') && state in listOf("loading","translating","ready")
+/** Finish the current phrase; skip expired subsequent cues rather than chopping the current word. */
+internal fun speechDeadlineMs(settings: SubtitleSpeechSettings,remainingMs: Long,speed: Float,textLength: Int,rate: Float): Long {
+    if(settings.strategy=="wait") return 30_000
+    val window=(remainingMs/speed.coerceAtLeast(.25f)).toLong()
+    val estimated=(textLength*1000f/(14f*rate.coerceAtLeast(.5f))).toLong()
+    return (maxOf(window,estimated)+1000).coerceIn(1000,30_000)
+}
 internal class SpeechQueueController {
     private var lastKey: String? = null
     fun claim(key: String): Boolean = if (key == lastKey) false else { lastKey = key; true }

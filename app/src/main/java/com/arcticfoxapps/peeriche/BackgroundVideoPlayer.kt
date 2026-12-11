@@ -64,6 +64,7 @@ data class VideoCaption(val language: CaptionLanguage? = null, val captionPath: 
     val options by AppPreferences.get(context).options.collectAsState()
     var subtitleCues by remember(video.apiId()) { mutableStateOf<List<Cue>>(emptyList()) }
     val aheadView by AheadSubtitleRuntime.view.collectAsState()
+    val displayChoice by SubtitleDisplaySelection.choice.collectAsState()
     val translationFailed = aheadView.mediaId == video.sourceServer(server) + "|" + video.apiId() && aheadView.state == "error"
     var controller by remember { mutableStateOf<MediaController?>(null) }
     var failed by remember(video.apiId()) { mutableStateOf(false) }
@@ -276,7 +277,7 @@ data class VideoCaption(val language: CaptionLanguage? = null, val captionPath: 
                 android.graphics.Color.TRANSPARENT, CaptionStyleCompat.EDGE_TYPE_OUTLINE, android.graphics.Color.BLACK, android.graphics.Typeface.DEFAULT))
             val shown = if (speechActive) speechText?.let { text -> listOf(Cue.Builder().setText(text).build()) }.orEmpty()
                 else if (options.subtitlesEnabled) {
-                    aheadView.takeIf { options.translateSubtitles && it.mediaId == mediaId && it.target == options.translateTo }?.cue
+                    aheadView.takeIf { displaysLocalTranslation(displayChoice,mediaId,options.translateSubtitles) && it.mediaId == mediaId && it.target == options.translateTo }?.cue
                         ?.let { cue -> listOf(Cue.Builder().setText(cue.text).build()) } ?: subtitleCues
                 } else emptyList()
             subtitles.setCues(shown.map { cue -> cue.buildUpon()

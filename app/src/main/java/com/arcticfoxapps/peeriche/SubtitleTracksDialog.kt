@@ -56,6 +56,10 @@ internal fun subtitleTrackChoices(tracks: Tracks): List<SubtitleTrackChoice> = t
     val options by preferences.options.collectAsState()
     // Subtitles created from speech: offered for the playing video when the device can run the recognizer.
     val mediaId = player?.currentMediaItem?.mediaId
+    val ahead by AheadSubtitleRuntime.view.collectAsState()
+    val display by SubtitleDisplaySelection.choice.collectAsState()
+    val localAvailable=mediaId!=null && options.translateSubtitles && ahead.mediaId==mediaId && ahead.state!="off"
+    val localSelected=localAvailable && displaysLocalTranslation(display,mediaId.orEmpty(),options.translateSubtitles)
     val speechFor by SpeechSubtitles.active.collectAsState()
     val speechOn = mediaId != null && speechFor == mediaId
     var tracks by remember(player) { mutableStateOf(player?.currentTracks ?: Tracks.EMPTY) }
@@ -74,6 +78,7 @@ internal fun subtitleTrackChoices(tracks: Tracks): List<SubtitleTrackChoice> = t
         if (choice != null) parameters.setOverrideForType(TrackSelectionOverride(choice.group, choice.index))
         parameters.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, choice == null && !options.speech.enabled)
         player.trackSelectionParameters = parameters.build()
+        mediaId?.let { SubtitleDisplaySelection.select(it,"original") }
         preferences.update { it.copy(subtitlesEnabled = choice != null) }
         onClose()
     }
@@ -85,9 +90,22 @@ internal fun subtitleTrackChoices(tracks: Tracks): List<SubtitleTrackChoice> = t
             if (choices.isEmpty() && speechVideo == null) Text(uiText(R.string.ui_no_subtitles_available_yet_71da63), Modifier.padding(vertical = 12.dp))
             choices.forEach { choice ->
                 Row(Modifier.fillMaxWidth().clickable { select(choice) }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(options.subtitlesEnabled && choice.selected && !speechOn, onClick = null)
+                    RadioButton(options.subtitlesEnabled && choice.selected && !speechOn && !localSelected, onClick = null)
                     Spacer(Modifier.width(12.dp))
                     Text(choice.label)
+                }
+            }
+            if(localAvailable && mediaId!=null) {
+                Row(Modifier.fillMaxWidth().clickable {
+                    SpeechSubtitles.stop()
+                    SubtitleDisplaySelection.select(mediaId,"translated")
+                    preferences.update { it.copy(subtitlesEnabled=true) }
+                    player?.let { it.trackSelectionParameters=it.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT,false).build() }
+                    onClose()
+                }.heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically) {
+                    RadioButton(options.subtitlesEnabled && localSelected && !speechOn,onClick=null)
+                    Spacer(Modifier.width(12.dp))
+                    Text(java.util.Locale.forLanguageTag(options.translateTo).displayName + " · " + uiText(R.string.translated_track))
                 }
             }
             if (speechVideo != null && mediaId != null) {

@@ -12,10 +12,10 @@ internal object SubtitleSpeechRuntime {
 
 /** Owned by PlaybackService, never by a player view or an Activity. */
 @androidx.annotation.OptIn(UnstableApi::class)
-internal class SubtitleSpeechManager(private val context: Context, private val player: Player, initial: AppOptions) : Player.Listener {
+internal class SubtitleSpeechManager(private val context: Context, private val player: Player, initial: AppOptions, injectedEngine: SubtitleSpeechEngine?=null) : Player.Listener {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var options = initial
-    private var engine = TtsEngineController(context, initial.speech.engine)
+    private var engine: SubtitleSpeechEngine = injectedEngine ?: TtsEngineController(context, initial.speech.engine)
     private val queue = SpeechQueueController()
     private var prepareJob: Job? = null
     private var embeddedJob: Job? = null
@@ -105,20 +105,29 @@ internal class SubtitleSpeechManager(private val context: Context, private val p
     }
     private fun tick() {
         if (closing || !options.speech.enabled || !player.isPlaying || player.playbackState != Player.STATE_READY) return
+        // New/empty subtitle events do not interrupt an utterance already being synthesized.
+        if(speechJob?.isActive==true) return
         val position = player.currentPosition
         val original = SubtitleCueAdapter.current(originals, position) ?: embedded?.takeIf { position in it.startMs until it.endMs }
         val shared = AheadSubtitleRuntime.view.value.takeIf { options.translateSubtitles && it.mediaId == player.currentMediaItem?.mediaId && it.target == options.speech.language.ifBlank { options.translateTo } }?.cue
         val translation = shared ?: SubtitleCueAdapter.current(aheadSession?.cues?.value ?: translated, position)
-        val cue = original ?: translation
-        if (cue == null) { if (speechJob?.isActive == true && !holding) stopSpeech(); return }
-        val parts = speechParts(options.speech.mode, original, translation, options.speech.language.ifBlank { options.translateTo }, options.speech.fallback)
+        val target=options.speech.language.ifBlank { options.translateTo }
+        val sharing=options.translateSubtitles && target==options.translateTo && player.currentMediaItem?.localConfiguration?.subtitleConfigurations.orEmpty().isNotEmpty()
+        val translationState=if(sharing) AheadSubtitleRuntime.view.value.takeIf { it.mediaId==player.currentMediaItem?.mediaId }?.state ?: "loading"
+            else aheadSession?.state?.value ?: if(prepareJob?.isActive==true || embeddedJob?.isActive==true) "translating" else "off"
+        if(waitsForSpeechTranslation(options.speech.mode,original,translation,target,translationState)) {
+            SubtitleSpeechRuntime.status.value="translating"; return
+        }
+        val cue = if(options.speech.mode in listOf("auto","translated")) translation ?: original else original ?: translation
+        if (cue == null) return
+        val parts = speechParts(options.speech.mode, original, translation, target, options.speech.fallback)
         if (parts.isEmpty()) return
-        val key = cue.key
+        val key = speechRequestKey(cue,parts)
         if (!queue.claim(key)) return
-        stopSpeech()
-        val token = generation
+        val token = ++generation
         val itemId = player.currentMediaItem?.mediaId
         speechJob = scope.launch {
+            var completed=false
             try {
                 val settings = options.speech
                 val remaining = (cue.endMs - player.currentPosition).coerceAtLeast(1)
@@ -129,14 +138,15 @@ internal class SubtitleSpeechManager(private val context: Context, private val p
                 if (BuildConfig.DEBUG) android.util.Log.d("PeerIcheSpeech", "speech_start languages=${parts.map { it.language }} volume=${player.volume}")
                 if (settings.strategy == "wait") { holding = true; heldMediaId = itemId; player.pause() }
                 SubtitleSpeechRuntime.status.value = "speaking"
-                val deadline = if (settings.strategy == "wait") 30_000L else (remaining / player.playbackParameters.speed).toLong().coerceIn(1, 30_000)
+                val deadline = speechDeadlineMs(settings,remaining,player.playbackParameters.speed,parts.sumOf { it.text.length },rate)
                 withTimeout(deadline) { parts.forEach { engine.speak(it, rate, settings.pitch, settings.voice) } }
+                completed=true
                 SubtitleSpeechRuntime.status.value = "ready"
             } catch (_: TimeoutCancellationException) { SubtitleSpeechRuntime.status.value = "ready" }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (error: SpeechUnavailable) { SubtitleSpeechRuntime.status.value = error.code }
             catch (_: Exception) { SubtitleSpeechRuntime.status.value = "speech_error" }
-            finally { if (generation == token) { engine.stop(); restoreAudio(); resumeHeld(itemId) } }
+            finally { if (generation == token) { if(!completed) engine.stop(); restoreAudio(); resumeHeld(itemId) } }
         }
     }
     private fun restoreAudio() { audio.restore() }

@@ -18,7 +18,7 @@ try {
     Push-Location $repoRoot
     try {
         $variant=if ($Debug) { 'debug' } else { 'release' }
-        $tasks=if ($Debug) { @(':app:assembleDebug') } else { @(':app:assembleRelease') }
+        [string[]]$tasks=@(if ($Debug) { ':app:assembleDebug' } else { ':app:assembleRelease' })
         if (!$SkipChecks) { $tasks+=@(':app:testDebugUnitTest',':translation-core:testDebugUnitTest',':app:lintDebug') }
         & ./gradlew.bat @tasks --console=plain
         if ($LASTEXITCODE -ne 0) { throw 'Release build failed' }

@@ -12,12 +12,20 @@ import java.util.concurrent.ConcurrentHashMap
 
 internal data class SpeechVoice(val name: String, val language: String, val network: Boolean)
 internal class SpeechUnavailable(val code: String) : Exception(code)
+internal interface SubtitleSpeechEngine {
+    suspend fun initialize()
+    suspend fun prepare(language: String,selectedVoice: String)
+    suspend fun speak(part: SpeechPart,rate: Float,pitch: Float,voice: String)
+    fun stop()
+    fun close()
+}
 
-internal class TtsEngineController(context: Context, private val enginePackage: String) {
+internal class TtsEngineController(context: Context, private val enginePackage: String): SubtitleSpeechEngine {
     private val ready = CompletableDeferred<Unit>()
     private val pending = ConcurrentHashMap<String, CompletableDeferred<Unit>>()
     private var closed = false
     @Volatile private var installedVoices: Set<android.speech.tts.Voice>? = null
+    @Volatile private var prepared: Pair<String,String>? = null
     private fun allVoices(): Set<android.speech.tts.Voice> = installedVoices ?: engine.voices.orEmpty().also { installedVoices = it }
     private val engine = TextToSpeech(context.applicationContext, { result ->
         if (result == TextToSpeech.SUCCESS) ready.complete(Unit) else ready.completeExceptionally(SpeechUnavailable("engine_error"))
@@ -34,7 +42,7 @@ internal class TtsEngineController(context: Context, private val enginePackage: 
             override fun onStop(utteranceId: String?, interrupted: Boolean) { utteranceId?.let { pending.remove(it)?.cancel() } }
         })
     }
-    suspend fun initialize() = withContext(Dispatchers.IO) {
+    override suspend fun initialize(): Unit = withContext(Dispatchers.IO) {
         // Engine discovery must also work when the currently selected engine cannot initialize.
         engines.value = engine.engines.map { it.name to it.label }
         if (enginePackage.isNotBlank() && engines.value.none { it.first == enginePackage }) throw SpeechUnavailable("engine_error")
@@ -44,9 +52,10 @@ internal class TtsEngineController(context: Context, private val enginePackage: 
         voices.value = allVoices().filterNot { TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED in it.features.orEmpty() }
             .map { SpeechVoice(it.name, it.locale.toLanguageTag(), it.isNetworkConnectionRequired) }.sortedBy { it.name }
     }
-    suspend fun prepare(language: String, selectedVoice: String) = withContext(Dispatchers.IO) {
+    override suspend fun prepare(language: String, selectedVoice: String): Unit = withContext(Dispatchers.IO) {
         withTimeout(12_000) { ready.await() }
         if (closed) throw CancellationException()
+        if(prepared==(language to selectedVoice)) return@withContext
         val locale = Locale.forLanguageTag(language)
         if (language.isBlank() || engine.isLanguageAvailable(locale) < TextToSpeech.LANG_AVAILABLE) throw SpeechUnavailable("missing_voice")
         val available = allVoices().filter { it.locale.language == locale.language && TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty() }
@@ -56,9 +65,10 @@ internal class TtsEngineController(context: Context, private val enginePackage: 
         withContext(Dispatchers.Main.immediate) {
             ensureActive()
             if (engine.setVoice(voice) == TextToSpeech.ERROR) throw SpeechUnavailable("missing_voice")
+            prepared=language to selectedVoice
         }
     }
-    suspend fun speak(part: SpeechPart, rate: Float, pitch: Float, voice: String) {
+    override suspend fun speak(part: SpeechPart, rate: Float, pitch: Float, voice: String) {
         prepare(part.language, voice)
         for (chunk in part.text.chunked(TextToSpeech.getMaxSpeechInputLength().coerceAtLeast(1))) {
             val id = UUID.randomUUID().toString()
@@ -75,6 +85,6 @@ internal class TtsEngineController(context: Context, private val enginePackage: 
             } finally { pending.remove(id) }
         }
     }
-    fun stop() { if (!closed) engine.stop(); pending.values.forEach { it.cancel() }; pending.clear() }
-    fun close() { if (!closed) { stop(); closed = true; engine.shutdown(); if (!ready.isCompleted) ready.cancel() } }
+    override fun stop() { if (!closed) engine.stop(); pending.values.forEach { it.cancel() }; pending.clear() }
+    override fun close() { if (!closed) { stop(); closed = true; prepared=null; engine.shutdown(); if (!ready.isCompleted) ready.cancel() } }
 }

@@ -46,6 +46,6 @@ internal class AheadSubtitleManager(private val context: Context,private val pla
             catch(_: Exception) { AheadSubtitleRuntime.view.value=AheadSubtitleView(id,target,state="error") }
         }
     }
-    override fun onMediaItemTransition(item: MediaItem?,reason: Int) { load() }
+    override fun onMediaItemTransition(item: MediaItem?,reason: Int) { SubtitleDisplaySelection.newMedia(item?.mediaId.orEmpty()); load() }
     fun close() { job?.cancel(); session?.close(); scope.cancel(); player.removeListener(this); AheadSubtitleRuntime.view.value=AheadSubtitleView() }
 }
