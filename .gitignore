@@ -11,3 +11,10 @@ __pycache__/
 *.log
 
 app/libs/*.aar
+
+*.jks
+*.keystore
+*.p12
+*.pfx
+signing.properties
+release-local/

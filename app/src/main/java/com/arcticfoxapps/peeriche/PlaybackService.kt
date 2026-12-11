@@ -29,6 +29,7 @@ class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var subtitleSpeech: SubtitleSpeechManager? = null
+    private var aheadSubtitles: AheadSubtitleManager? = null
     private var completedIdentity: String? = null
     private fun savePosition(player: Player) {
         val item = player.currentMediaItem ?: return
@@ -68,6 +69,7 @@ class PlaybackService : MediaSessionService() {
                 setWakeMode(C.WAKE_MODE_NETWORK)
             }
         playbackPlayer = player
+        aheadSubtitles = AheadSubtitleManager(this,player,settings)
         serviceScope.launch {
             PeerTubeAccounts.get(this@PlaybackService).state.collect {
                 val grant = AccountVideoPlayback.grant
@@ -78,6 +80,7 @@ class PlaybackService : MediaSessionService() {
         androidx.core.content.ContextCompat.registerReceiver(this, noisyReceiver,
             android.content.IntentFilter(android.media.AudioManager.ACTION_AUDIO_BECOMING_NOISY), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
         serviceScope.launch { AppPreferences.get(this@PlaybackService).options.collect { value ->
+            aheadSubtitles?.configure(value)
             if (!value.speech.enabled) { subtitleSpeech?.close(); subtitleSpeech = null }
             else if (subtitleSpeech == null) subtitleSpeech = SubtitleSpeechManager(this@PlaybackService, player, value)
             else subtitleSpeech?.configure(value)
@@ -211,6 +214,7 @@ class PlaybackService : MediaSessionService() {
         PlaybackQueue.clear()
         session?.player?.let(::savePosition)
         AccountVideoPlayback.clear()
+        aheadSubtitles?.close(); aheadSubtitles = null
         subtitleSpeech?.close(resumeVideo = false); subtitleSpeech = null
         unregisterReceiver(noisyReceiver)
         pauseSpeech = null

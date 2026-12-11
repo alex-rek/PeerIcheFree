@@ -25,6 +25,7 @@ internal class SubtitleSpeechManager(private val context: Context, private val p
     private var originals = emptyList<SpeechCue>()
     private var translated = emptyList<SpeechCue>()
     private var embedded: SpeechCue? = null
+    private var aheadSession: AheadSubtitleSession? = null
     private val audio = SpeechAudioController({ player.volume }, { player.volume = it })
     private var holding = false
     private var heldMediaId: String? = null
@@ -47,7 +48,7 @@ internal class SubtitleSpeechManager(private val context: Context, private val p
         catch (_: Exception) { SubtitleSpeechRuntime.status.value = "engine_error" }
     } }
     fun configure(value: AppOptions) {
-        val changed = options.speech != value.speech || options.translateTo != value.translateTo ||
+        val changed = options.speech != value.speech || options.translateTo != value.translateTo || options.translateSubtitles != value.translateSubtitles ||
             options.subtitleLanguage != value.subtitleLanguage || options.modelsWifiOnly != value.modelsWifiOnly
         if (!changed) return
         val oldEngine = options.speech.engine
@@ -57,6 +58,7 @@ internal class SubtitleSpeechManager(private val context: Context, private val p
         load()
     }
     private fun load() {
+        aheadSession?.close(); aheadSession = null
         prepareJob?.cancel()
         embeddedJob?.cancel()
         stopSpeech()
@@ -89,9 +91,11 @@ internal class SubtitleSpeechManager(private val context: Context, private val p
                     }
                     translated = if (existing != null) SubtitleCueAdapter.load(existing.uri.toString(), target)
                     else {
-                        val caption = VideoCaption(CaptionLanguage(source.language.orEmpty()), fileUrl = source.uri.toString())
-                        val cached = LocalTranslation.subtitle(context, caption, "${source.uri.scheme}://${source.uri.authority}", target)
-                        if (cached == null) emptyList() else SubtitleCueAdapter.load(cached.toURI().toString(), target)
+                        val from = source.language?.takeIf { it.isNotBlank() } ?: originals.firstOrNull()?.language.orEmpty()
+                        if (!options.translateSubtitles || target != options.translateTo)
+                            aheadSession = AheadSubtitleSession(context,originals,from,target,position = { player.currentPosition })
+                        emptyList()
+
                     }
                     SubtitleSpeechRuntime.status.value = "ready"
                 }
@@ -103,7 +107,8 @@ internal class SubtitleSpeechManager(private val context: Context, private val p
         if (closing || !options.speech.enabled || !player.isPlaying || player.playbackState != Player.STATE_READY) return
         val position = player.currentPosition
         val original = SubtitleCueAdapter.current(originals, position) ?: embedded?.takeIf { position in it.startMs until it.endMs }
-        val translation = SubtitleCueAdapter.current(translated, position)
+        val shared = AheadSubtitleRuntime.view.value.takeIf { options.translateSubtitles && it.mediaId == player.currentMediaItem?.mediaId && it.target == options.speech.language.ifBlank { options.translateTo } }?.cue
+        val translation = shared ?: SubtitleCueAdapter.current(aheadSession?.cues?.value ?: translated, position)
         val cue = original ?: translation
         if (cue == null) { if (speechJob?.isActive == true && !holding) stopSpeech(); return }
         val parts = speechParts(options.speech.mode, original, translation, options.speech.language.ifBlank { options.translateTo }, options.speech.fallback)
@@ -202,6 +207,7 @@ internal class SubtitleSpeechManager(private val context: Context, private val p
     }
     fun close(resumeVideo: Boolean = true) {
         if (resumeVideo && holding) resumeHeld(player.currentMediaItem?.mediaId)
+        aheadSession?.close(); aheadSession = null
         closing = true
         stopSpeech(false); prepareJob?.cancel(); player.removeListener(this); scope.cancel(); engine.close()
         SubtitleSpeechRuntime.status.value = "off"

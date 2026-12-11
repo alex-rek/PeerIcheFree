@@ -63,7 +63,8 @@ data class VideoCaption(val language: CaptionLanguage? = null, val captionPath: 
     val context = LocalContext.current
     val options by AppPreferences.get(context).options.collectAsState()
     var subtitleCues by remember(video.apiId()) { mutableStateOf<List<Cue>>(emptyList()) }
-    var translationFailed by remember(video.apiId()) { mutableStateOf(false) }
+    val aheadView by AheadSubtitleRuntime.view.collectAsState()
+    val translationFailed = aheadView.mediaId == video.sourceServer(server) + "|" + video.apiId() && aheadView.state == "error"
     var controller by remember { mutableStateOf<MediaController?>(null) }
     var failed by remember(video.apiId()) { mutableStateOf(false) }
     var captionsFailed by remember(video.apiId()) { mutableStateOf(false) }
@@ -191,7 +192,7 @@ data class VideoCaption(val language: CaptionLanguage? = null, val captionPath: 
                 .setLanguage(caption.language?.id).setLabel(caption.language?.label)
                 .setSelectionFlags(if (index == 0) C.SELECTION_FLAG_DEFAULT else 0).build()
         } }
-        val item = playbackMediaItem(video, server, options, tracks, if (nativeTranslation) options.translateTo else "")
+        val item = playbackMediaItem(video, server, options, tracks, if (options.translateSubtitles) options.translateTo else "")
         if (playbackAccount != null && accounts.state.value.active?.let { it.id == playbackAccount && !it.needsLogin } != true) return@LaunchedEffect
         AccountVideoPlayback.grant = playbackAccount?.let { AccountVideoGrant(it, video, accounts) }
         player.setMediaItem(item, previousPosition)
@@ -199,29 +200,7 @@ data class VideoCaption(val language: CaptionLanguage? = null, val captionPath: 
         player.playWhenReady = wasPlaying
         if (nativeTranslation) player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .setPreferredTextLanguage(options.translateTo).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !options.subtitlesEnabled && !options.speech.enabled).build()
-        translationFailed = false
-        if (options.translateSubtitles && !nativeTranslation && captions.isNotEmpty()) {
-            val source = captions.firstOrNull { it.language?.id?.substringBefore('-') == options.subtitleLanguage && it.language?.id?.substringBefore('-') != options.translateTo }
-                ?: captions.firstOrNull { it.language?.id?.substringBefore('-') == "en" && options.translateTo != "en" }
-                ?: captions.firstOrNull { it.language?.id?.substringBefore('-') != options.translateTo }
-            if (source != null) try {
-                val file = LocalTranslation.subtitle(context, source, video.sourceServer(server))
-                if (file != null && player.currentMediaItem?.mediaId == identity) {
-                    val translated = MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(file)).setMimeType(MimeTypes.TEXT_VTT)
-                        .setLanguage(options.translateTo).setLabel(java.util.Locale.forLanguageTag(options.translateTo).displayLanguage + " · " + context.getString(R.string.translated_track)).build()
-                    val position = player.currentPosition
-                    val keepPlaying = player.playWhenReady
-                    val translatedItem = item.buildUpon().setSubtitleConfigurations(tracks + translated)
-                        .setMediaMetadata(item.mediaMetadata.buildUpon().setExtras(android.os.Bundle(item.mediaMetadata.extras).apply { putString("translation", options.translateTo) }).build()).build()
-                    player.setMediaItem(translatedItem, position)
-                    player.prepare()
-                    player.playWhenReady = keepPlaying
-                    player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setPreferredTextLanguage(options.translateTo)
-                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !options.subtitlesEnabled && !options.speech.enabled).build()
-                }
-            } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { translationFailed = true }
-        }
+
     }
     DisposableEffect(player) {
         onController(player)
@@ -296,7 +275,10 @@ data class VideoCaption(val language: CaptionLanguage? = null, val captionPath: 
             subtitles.setStyle(CaptionStyleCompat(subtitleArgb(options.subtitleColor), android.graphics.Color.argb(160, 0, 0, 0),
                 android.graphics.Color.TRANSPARENT, CaptionStyleCompat.EDGE_TYPE_OUTLINE, android.graphics.Color.BLACK, android.graphics.Typeface.DEFAULT))
             val shown = if (speechActive) speechText?.let { text -> listOf(Cue.Builder().setText(text).build()) }.orEmpty()
-                else if (options.subtitlesEnabled) subtitleCues else emptyList()
+                else if (options.subtitlesEnabled) {
+                    aheadView.takeIf { options.translateSubtitles && it.mediaId == mediaId && it.target == options.translateTo }?.cue
+                        ?.let { cue -> listOf(Cue.Builder().setText(cue.text).build()) } ?: subtitleCues
+                } else emptyList()
             subtitles.setCues(shown.map { cue -> cue.buildUpon()
                 .setPosition(options.subtitleHorizontal / 100f).setPositionAnchor(Cue.ANCHOR_TYPE_MIDDLE)
                 .setLine(1 - options.subtitleBottom / 100f, Cue.LINE_TYPE_FRACTION).setLineAnchor(Cue.ANCHOR_TYPE_END).build() })

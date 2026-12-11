@@ -19,7 +19,8 @@ internal val LocalMetadataTranslationPaused = staticCompositionLocalOf { false }
 object LocalTranslation {
     private lateinit var app: Context
     fun initialize(context: Context) { app=context.applicationContext }
-    private suspend fun engine() = BergamotTranslation.get(app)
+    private val modelDownload=ModelProxyDownload()
+    private suspend fun engine() = BergamotTranslation.get(app).also { it.downloadTransport=modelDownload::install }
     private val subtitleMutex=Mutex()
     private val cache=object: LinkedHashMap<String,String>(128,.75f,true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String,String>?)=size>300
@@ -59,6 +60,17 @@ object LocalTranslation {
     private suspend fun resolveSource(text: String,hint: String?): String =
         hint?.takeIf { it.isNotBlank() && it!="und" }?.let { runCatching { normalizeLanguage(it) }.getOrNull() }
             ?: OfflineLanguageId.detect(text).let { if(it.isBlank()) "" else normalizeLanguage(it) }
+    internal suspend fun translateAheadBatch(context: Context,cues: List<SpeechCue>,source: String,target: String): List<SpeechCue> {
+        val release=TranslationModels.acquire(setOf(source,target))
+        try {
+            val client=engine(); status.value="downloading"
+            client.download(source,target,AppPreferences.get(context).options.value.modelsWifiOnly)
+            status.value="translating"
+            val texts=if(cues.sumOf { it.text.length }<=50_000) client.translate(cues.map { it.text },source,target)
+                else cues.map { cue -> cue.text.chunked(1000).map { client.translate(it,source,target) }.joinToString("") }
+            return cues.zip(texts).map { (cue,text) -> cue.copy(text=text,language=target) }.also { status.value="ready" }
+        } finally { release() }
+    }
     private suspend fun render(context: Context,text: String,source: String,target: String): String {
         val release=TranslationModels.acquire(setOf(source,target))
         try {

@@ -15,14 +15,28 @@ val buildDate: String = runCatching {
 android {
     namespace = "com.arcticfoxapps.peeriche"
     compileSdk = 36
+    signingConfigs {
+        create("release") {
+            val keyPath = System.getenv("PEERICHEFREE_KEYSTORE")
+            if (!keyPath.isNullOrBlank()) {
+                storeFile = file(keyPath)
+                storePassword = System.getenv("PEERICHEFREE_STORE_PASSWORD")
+                keyAlias = "peerichefree-release"
+                keyPassword = System.getenv("PEERICHEFREE_KEY_PASSWORD")
+            }
+        }
+    }
+    buildTypes { getByName("release") {
+        if (!System.getenv("PEERICHEFREE_KEYSTORE").isNullOrBlank()) signingConfig = signingConfigs.getByName("release")
+    } }
     defaultConfig {
         buildConfigField("String", "BUILD_DATE", "\"$buildDate\"")
         applicationId = "com.arcticfoxapps.peerichefree"
         ndk { abiFilters += "arm64-v8a" }
         minSdk = 28
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.2.0"
+        versionCode = 6
+        versionName = "0.3.0"
         testInstrumentationRunner = "com.arcticfoxapps.peeriche.AuthSmokeInstrumentation"
     }
     compileOptions {

@@ -31,7 +31,7 @@ internal fun shouldDeleteDownloadedUpdate(archiveVersion: Long?, installedVersio
 internal fun trimTranslatedSubtitles(context: Context, keep: File? = null) {
     val directory = File(context.cacheDir, "translated-subtitles")
     val now = System.currentTimeMillis()
-    val files = directory.listFiles().orEmpty().filter { it.isFile }
+    val files = directory.listFiles().orEmpty().filter { it.isFile && !it.name.endsWith(".bak") && !it.name.endsWith(".new") }
     val (partial, complete) = files.partition { it.name.endsWith(".part") }
     partial.filter { now - it.lastModified() > STALE_PARTIAL_MS }.forEach { it.delete() }
     val selected = cacheFilesToDelete(complete.map { CachedFile(it.name, it.length(), it.lastModified()) },

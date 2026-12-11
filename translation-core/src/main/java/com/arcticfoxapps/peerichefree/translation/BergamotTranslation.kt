@@ -14,9 +14,13 @@ class WifiRequiredException : IOException("Model download requires an unmetered 
 data class ModelInfo(val source: String, val target: String, val version: String, val bytes: Long)
 data class ModelEstimate(val bytes: Long, val directions: List<Direction>)
 data class ModelProgress(val direction: Direction, val stage: String, val downloaded: Long, val total: Long)
+data class DownloadAsset(val name: String,val bytes: Long,val sha256: String,val url: String)
+data class DownloadBundle(val source: String,val target: String,val version: String,val identity: String,val assets: List<DownloadAsset>)
 
 /** Process-owned client; callers serialize through this facade, never create another Foxlet alongside it. */
 class BergamotTranslation private constructor(private val app: Context, private val client: Foxlet) {
+    /** Host transport can install the pinned manifest using its existing authenticated proxy router. */
+    var downloadTransport: (suspend (DownloadBundle, java.io.File, (Long,Long)->Unit)->Unit)? = null
     private val operations = Mutex()
     suspend fun estimate(source: String, target: String): ModelEstimate = operations.withLock {
         val route = translationRoute(source, target)
@@ -42,7 +46,15 @@ class BergamotTranslation private constructor(private val app: Context, private 
                     if (wifiOnly && app.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered) throw WifiRequiredException()
                 }
                 checkNetwork()
-                client.models.prepare(pair) { update ->
+                val hostTransport=downloadTransport
+                if(hostTransport!=null) {
+                    val model=requireNotNull(client.models.findBundled(pair))
+                    val bundle=DownloadBundle(d.source,d.target,model.version,model.identity,model.assets.map { DownloadAsset(it.name,it.sizeBytes,it.sha256,it.url) })
+                    withContext(Dispatchers.IO) { hostTransport(bundle,java.io.File(app.noBackupFilesDir,"translation-models")) { done,total ->
+                        checkNetwork(); progress(ModelProgress(d,"Downloading",done,total))
+                    } }
+                    client.models.prepare(pair,PreparePolicy.LocalOnly)
+                } else client.models.prepare(pair) { update ->
                     checkNetwork()
                     progress(ModelProgress(d, update.stage.toString(), update.downloadedBytes, update.totalBytes))
                 }

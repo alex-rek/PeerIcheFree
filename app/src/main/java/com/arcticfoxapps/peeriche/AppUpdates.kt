@@ -45,23 +45,21 @@ private object GitHubUpdates {
         requireNotNull(it.body).string()
     }
     suspend fun check(context: Context): AppRelease? = withContext(Dispatchers.IO) {
-        // No release repository exists yet for this independent application.
-        if (BuildConfig.APPLICATION_ID == "com.arcticfoxapps.peerichefree") return@withContext null
         val current = context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
-        val releases = JsonParser.parseString(getText("https://api.github.com/repos/alex-rek/PeerIche/releases?per_page=30")).asJsonArray
+        val releases = JsonParser.parseString(getText("https://api.github.com/repos/alex-rek/PeerIcheFree/releases?per_page=30")).asJsonArray
         releases.mapNotNull { element ->
             val release = element.asJsonObject
             val tag = release.get("tag_name").asString
             if (release.get("draft").asBoolean || !newerVersion(tag, current)) return@mapNotNull null
             val assets = release.getAsJsonArray("assets").map { it.asJsonObject }
-            val apk = assets.firstOrNull { it.get("name").asString == "PeerIche-${tag.removePrefix("v")}.apk" } ?: return@mapNotNull null
+            val apk = assets.firstOrNull { it.get("name").asString == "PeerIcheFree-${tag.removePrefix("v")}.apk" } ?: return@mapNotNull null
             val url = apk.get("browser_download_url").asString
-            if (!url.startsWith("https://github.com/alex-rek/PeerIche/releases/download/")) return@mapNotNull null
+            if (!url.startsWith("https://github.com/alex-rek/PeerIcheFree/releases/download/")) return@mapNotNull null
             val digest = apk.get("digest")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
             val hash = if (digest.startsWith("sha256:")) digest.removePrefix("sha256:") else {
                 val sidecar = assets.firstOrNull { it.get("name").asString == apk.get("name").asString + ".sha256" } ?: return@mapNotNull null
                 val hashUrl = sidecar.get("browser_download_url").asString
-                if (!hashUrl.startsWith("https://github.com/alex-rek/PeerIche/releases/download/")) return@mapNotNull null
+                if (!hashUrl.startsWith("https://github.com/alex-rek/PeerIcheFree/releases/download/")) return@mapNotNull null
                 getText(hashUrl).trim().substringBefore(' ')
             }
             if (!hash.matches(Regex("[a-fA-F0-9]{64}"))) return@mapNotNull null

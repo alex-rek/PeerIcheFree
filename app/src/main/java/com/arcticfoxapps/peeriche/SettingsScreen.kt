@@ -124,11 +124,11 @@ import java.util.Locale
                         Text(uiText(R.string.ui_independent_peertube_client_not_affiliated_8ece4c))
                         Text(uiText(R.string.about_license))
                         val links = androidx.compose.ui.platform.LocalUriHandler.current
-                        TextButton(onClick = { links.openUri("https://github.com/alex-rek/PeerIche") }, contentPadding = PaddingValues(0.dp)) {
+                        TextButton(onClick = { links.openUri("https://github.com/alex-rek/PeerIcheFree") }, contentPadding = PaddingValues(0.dp)) {
                             Text(uiText(R.string.about_source_code))
                         }
                         TextButton(onClick = { showLicenses = true }) { Text(uiText(R.string.free_licenses)) }
-                        Text(uiText(R.string.free_updates_pending))
+                        FilledTonalButton(onClick = onCheckUpdates) { Text(uiText(R.string.ui_check_for_updates_a3997c)) }
                     }
                 }
             }

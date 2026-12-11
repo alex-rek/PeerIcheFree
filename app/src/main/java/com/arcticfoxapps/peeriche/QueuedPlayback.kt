@@ -47,20 +47,9 @@ internal suspend fun prepareQueuedPlayback(context: Context, video: Video, serve
     var translation = ""
     if (options.translateSubtitles) {
         if (captions.any { it.language?.id?.substringBefore('-') == options.translateTo }) translation = options.translateTo
-        else {
-            val source = captions.firstOrNull { it.language?.id?.substringBefore('-') == options.subtitleLanguage && it.language?.id?.substringBefore('-') != options.translateTo }
-                ?: captions.firstOrNull { it.language?.id?.substringBefore('-') == "en" && options.translateTo != "en" }
-                ?: captions.firstOrNull { it.language?.id?.substringBefore('-') != options.translateTo }
-            if (source != null) try {
-                withTimeoutOrNull(20_000) { LocalTranslation.subtitle(context, source, origin) }?.let { file ->
-                    tracks += MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(file)).setMimeType(MimeTypes.TEXT_VTT)
-                        .setLanguage(options.translateTo).setLabel(context.getString(R.string.translated_track)).build()
-                    translation = options.translateTo
-                }
-            } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { /* Playback can continue with the original captions. */ }
-        }
+        else translation = options.translateTo
     }
+
     val grant = account?.let { AccountVideoGrant(it, video, accounts).also { access -> check(access.active()) } }
     return QueuedPlayback(playbackMediaItem(video, server, options, tracks, translation), grant)
 }
