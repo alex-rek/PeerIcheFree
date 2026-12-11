@@ -87,6 +87,7 @@ class MainActivity : Activity() {
             output.text = requireNotNull(client).translateCues(cues, from(), to()).joinToString("\n") { "${it.startMs}–${it.endMs} мс: ${it.text}" }
             status.text = "${SystemClock.elapsedRealtime()-started} мс · ${cues.size} фраз, время сохранено"
         }
+        action("Тест длинных субтитров: 600 фраз × 3") { runLongBenchmark() }
         action("Обновить список моделей") { refreshModels(); status.text = "Список обновлён" }
         action("Выгрузить модели из памяти") { status.text = "Модели выгружены: ${requireNotNull(client).unload()}" }
         action("Удалить модели выбранного направления") {
@@ -122,7 +123,34 @@ class MainActivity : Activity() {
         } else perform {
             client = BergamotTranslation.get(applicationContext)
             refreshModels(); status.text = "Готово. Сначала скачайте модели нужного направления."
+            if (BuildConfig.DEBUG && intent.getBooleanExtra("benchmark", false)) {
+                try {
+                    SubtitleBenchmark.state(applicationContext,"preparing","Preparing English to Russian models")
+                    if (intent.getBooleanExtra("prepareModels",false)) {
+                        status.text = "Загрузка модели английский → русский перед тестом…"
+                        requireNotNull(client).download("en","ru",wifiOnly=true) { p -> runOnUiThread {
+                            if (!isDestroyed) status.text = "Модель: ${size(p.downloaded)} / ${size(p.total)}"
+                        } }
+                    }
+                    runLongBenchmark()
+                } catch (error: Exception) {
+                    SubtitleBenchmark.state(applicationContext,"failed",error.javaClass.simpleName + ": " + error.message)
+                    throw error
+                }
+            }
         }
+    }
+    private suspend fun runLongBenchmark() {
+        require(from() == "en") { "Для теста выберите английский исходный язык" }
+        val alreadyKept = window.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON != 0
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        try {
+            val report = SubtitleBenchmark.run(applicationContext,requireNotNull(client),to()) { message ->
+                runOnUiThread { if (!isDestroyed) status.text = message }
+            }
+            output.text = SubtitleBenchmark.summary(report)
+            status.text = "Тест завершён"
+        } finally { if (!alreadyKept) window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
     }
     private fun from() = languages[source.selectedItemPosition]
     private fun to() = languages[target.selectedItemPosition]
