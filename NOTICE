@@ -1,0 +1,15 @@
+PeerIcheFree
+Copyright 2026 Artic Fox Apps
+Original integration and sample code: Apache License 2.0 (LICENSE).
+
+Foxlet Translate 0.5.0 by yinvoke: original adapter code MIT, Bergamot code MPL-2.0.
+Pinned source: https://github.com/yinvoke/foxlet-translate/tree/v0.5.0
+Commit: 0eff2a15032362115848a496ce1df8ed9fc68650
+The runtime AAR includes detailed third-party notices in
+io/github/yinvoker/foxlet/licenses/THIRD_PARTY_NOTICES.txt and SOURCE.txt.
+Complete corresponding source, including upstream changes, is available at the pinned tag above
+and in the third_party/foxlet Git submodule. Preserve the upstream notices when redistributing.
+Mozilla model weights are MPL-2.0 and are downloaded separately from Mozilla.
+Foxlet's engine origin: mozilla/translations inference, df4ab487a117903b53e62cf3ac4305966fbbd2d6.
+Kotlin and kotlinx.coroutines: Apache-2.0.
+This project is independent of Mozilla and is not endorsed by Mozilla.

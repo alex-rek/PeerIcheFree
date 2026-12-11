@@ -1,0 +1,3 @@
+[submodule "third_party/foxlet"]
+	path = third_party/foxlet
+	url = https://github.com/yinvoke/foxlet-translate.git

@@ -1,0 +1,11 @@
+.gradle/
+.kotlin/
+**/build/
+**/.cxx/
+local.properties
+third_party/maven/
+artifacts/
+*.iml
+.idea/
+__pycache__/
+*.log
