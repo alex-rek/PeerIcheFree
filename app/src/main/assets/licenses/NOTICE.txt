@@ -13,3 +13,8 @@ Mozilla model weights are MPL-2.0 and are downloaded separately from Mozilla.
 Foxlet's engine origin: mozilla/translations inference, df4ab487a117903b53e62cf3ac4305966fbbd2d6.
 Kotlin and kotlinx.coroutines: Apache-2.0.
 This project is independent of Mozilla and is not endorsed by Mozilla.
+
+Optimaize language-detector 0.6: Apache-2.0.
+https://github.com/optimaize/language-detector
+Bundled language profiles are distributed with that library; preserve its LICENSE.
+This is local language identification, not a remote translation service.

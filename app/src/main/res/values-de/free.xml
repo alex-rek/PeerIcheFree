@@ -1,0 +1,6 @@
+<resources>
+    <string name="free_models_hint">Bergamot übersetzt auf Ihrem Gerät. Der Download bereitet beide Richtungen mit Englisch vor; andere Sprachpaare verwenden Englisch als Zwischensprache. Fehlende Modelle werden bei aktivierter Übersetzung gemäß den Netzwerkeinstellungen heruntergeladen.</string>
+    <string name="free_model_partial">Eine von zwei Richtungen heruntergeladen</string>
+    <string name="free_licenses">Lizenzen der Übersetzungsengine</string>
+    <string name="free_updates_pending">Updates für PeerIcheFree sind noch nicht eingerichtet.</string>
+</resources>

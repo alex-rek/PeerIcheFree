@@ -1,0 +1,6 @@
+<resources>
+    <string name="free_models_hint">Bergamot переводит на устройстве. Загрузка подготавливает оба направления с английским; остальные пары переводятся через английский. Недостающие модели скачиваются при включённом переводе с учётом настройки сети.</string>
+    <string name="free_model_partial">Загружено одно из двух направлений</string>
+    <string name="free_licenses">Лицензии движка перевода</string>
+    <string name="free_updates_pending">Проверка обновлений PeerIcheFree пока не настроена.</string>
+</resources>

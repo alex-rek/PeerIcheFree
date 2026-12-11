@@ -6,7 +6,7 @@ p.add_argument('--serial',required=True)
 p.add_argument('--adb',default=shutil.which('adb') or 'adb')
 a=p.parse_args()
 root=pathlib.Path(__file__).resolve().parents[1]
-adb=[a.adb,'-s',a.serial,'exec-out','run-as','com.arcticfoxapps.peerichefree','cat']
+adb=[a.adb,'-s',a.serial,'exec-out','run-as','com.arcticfoxapps.peerichefree.diagnostics','cat']
 def read_json(path):
  for attempt in range(3):
   raw=subprocess.check_output(adb+[path])
@@ -19,8 +19,8 @@ if state.get('state')!='complete': raise SystemExit('Benchmark is not complete: 
 name=state['message']
 if not re.fullmatch(r'benchmark-[0-9]{8}-[0-9]{6}-[0-9]{3}\.json',name): raise SystemExit('Unexpected report name')
 raw,report=read_json('files/benchmarks/'+name)
-if report.get('status')!='complete' or report.get('protocol')!='peerichefree-subtitles-v1': raise SystemExit('Unexpected report protocol/status')
-fixture=(root/'app/src/main/assets/benchmark-en.tsv').read_bytes()
+if report.get('status')!='complete' or report.get('protocol') not in {'peerichefree-subtitles-v1','peerichefree-subtitles-video-v1'}: raise SystemExit('Unexpected report protocol/status')
+fixture=(root/'diagnostics/src/main/assets/benchmark-en.tsv').read_bytes()
 if report['corpusSha256']!=hashlib.sha256(fixture).hexdigest(): raise SystemExit('Corpus does not match checked-out fixture')
 if len(report['passes'])!=3: raise SystemExit('Incomplete pass set')
 for run in report['passes']:

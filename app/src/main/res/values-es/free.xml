@@ -1,0 +1,6 @@
+<resources>
+    <string name="free_models_hint">Bergamot traduce en tu dispositivo. La descarga prepara ambas direcciones con el inglés; los demás pares usan el inglés como idioma intermedio. Los modelos que falten se descargan al activar la traducción, según la configuración de red.</string>
+    <string name="free_model_partial">Se ha descargado una de dos direcciones</string>
+    <string name="free_licenses">Licencias del motor de traducción</string>
+    <string name="free_updates_pending">Las actualizaciones de PeerIcheFree aún no están configuradas.</string>
+</resources>

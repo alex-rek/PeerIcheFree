@@ -1,0 +1,15 @@
+1
+00:00:00,000 --> 00:00:04,000
+Hello! This video is about science and technology.
+
+2
+00:00:04,000 --> 00:00:08,000
+The moving picture helps us test video playback.
+
+3
+00:00:08,000 --> 00:00:14,000
+Subtitles are translated on this device without the internet.
+
+4
+00:00:14,000 --> 00:00:20,000
+You can pause the video and continue watching later.

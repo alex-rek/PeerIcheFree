@@ -1,0 +1,6 @@
+<resources>
+    <string name="free_models_hint">Bergamot traduit sur votre appareil. Le téléchargement prépare les deux sens avec l’anglais ; les autres paires passent par l’anglais. Les modèles manquants sont téléchargés lorsque la traduction est activée, selon vos paramètres réseau.</string>
+    <string name="free_model_partial">Un sens sur deux téléchargé</string>
+    <string name="free_licenses">Licences du moteur de traduction</string>
+    <string name="free_updates_pending">Les mises à jour de PeerIcheFree ne sont pas encore configurées.</string>
+</resources>

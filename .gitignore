@@ -9,3 +9,5 @@ artifacts/
 .idea/
 __pycache__/
 *.log
+
+app/libs/*.aar

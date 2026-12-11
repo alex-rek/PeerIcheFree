@@ -1,0 +1,6 @@
+<resources>
+    <string name="free_models_hint">Bergamot מתרגם במכשיר. ההורדה מכינה את שני הכיוונים עם אנגלית; זוגות שפות אחרים משתמשים באנגלית כשפת ביניים. מודלים חסרים יורדו כאשר התרגום מופעל, בהתאם להגדרות הרשת.</string>
+    <string name="free_model_partial">הורד כיוון אחד מתוך שניים</string>
+    <string name="free_licenses">רישיונות מנוע התרגום</string>
+    <string name="free_updates_pending">העדכונים של PeerIcheFree עדיין לא הוגדרו.</string>
+</resources>
