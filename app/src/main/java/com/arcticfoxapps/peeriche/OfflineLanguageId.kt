@@ -6,6 +6,7 @@ import com.optimaize.langdetect.profiles.LanguageProfileReader
 import com.optimaize.langdetect.text.CommonTextObjectFactories
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.util.Locale
 
 /** Apache-licensed local n-gram detector; ambiguous short text stays untranslated. */
 internal object OfflineLanguageId {
@@ -15,7 +16,10 @@ internal object OfflineLanguageId {
     suspend fun detect(text: String): String = withContext(Dispatchers.Default) {
         if (text.count(Char::isLetter)<8) return@withContext ""
         synchronized(this@OfflineLanguageId) {
-            val value=detector.detect(CommonTextObjectFactories.forDetectingOnLargeText().forText(text.take(5000)))
+            // The n-gram profiles are case-sensitive. Detect on normalized text only;
+            // keep the original title/cue untouched for display and translation.
+            val sample=text.take(5000).lowercase(Locale.ROOT)
+            val value=detector.detect(CommonTextObjectFactories.forDetectingOnLargeText().forText(sample))
             if(value.isPresent) value.get().toString().replace('_','-') else ""
         }
     }
