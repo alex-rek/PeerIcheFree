@@ -49,12 +49,30 @@ internal fun Video.speechSourceLanguage(): String? = language?.id?.substringBefo
 internal object SpeechSubtitles {
     private val mutable = MutableStateFlow<String?>(null)
     val active = mutable.asStateFlow()
-    fun start(mediaId: String) { mutable.value = mediaId }
-    fun stop() { mutable.value = null }
+    private var automaticMediaId: String? = null
+    private var suppressedMediaId: String? = null
+    fun start(mediaId: String) {
+        suppressedMediaId = null
+        automaticMediaId = null
+        mutable.value = mediaId
+    }
+    fun startAutomatically(mediaId: String) {
+        if (suppressedMediaId == mediaId || mutable.value == mediaId) return
+        suppressedMediaId = null
+        automaticMediaId = mediaId
+        mutable.value = mediaId
+    }
+    fun stopAutomatic(mediaId: String) { if (automaticMediaId == mediaId) stop() }
+    fun discardOtherMedia(mediaId: String) { if (mutable.value != null && mutable.value != mediaId) stop() }
+    fun stopForMedia(mediaId: String) { suppressedMediaId = mediaId; stop() }
+    fun stop() { automaticMediaId = null; mutable.value = null }
 
     /** The native library is packaged for 64-bit ARM phones (and x86-64 emulators in debug builds). */
-    val supported: Boolean = Build.SUPPORTED_ABIS.firstOrNull().let { it == "arm64-v8a" || (BuildConfig.DEBUG && it == "x86_64") }
+    val supported: Boolean get() = Build.SUPPORTED_ABIS.firstOrNull().let { it == "arm64-v8a" || (BuildConfig.DEBUG && it == "x86_64") }
 }
+
+internal fun shouldAutoCreateSpeechSubtitles(available: Boolean, tracks: SubtitleAvailability, hasAudio: Boolean): Boolean =
+    available && tracks.ready && !tracks.hasTracks && hasAudio
 
 /**
  * The speech model: NVIDIA NeMo Fast Conformer CTC for Belarusian, German, English, Spanish, French, Croatian, Italian,

@@ -115,32 +115,38 @@ private val catalogHttp by lazy {
     Retrofit.Builder().baseUrl("https://api.fedidb.org/").callFactory(ProxyNetwork.calls(client)).build().create(CatalogHttp::class.java)
 }
 
-internal suspend fun fastestCatalogHost(hosts: List<String>, probe: suspend (String) -> Long?): String? = coroutineScope {
+/** Stop probing as soon as a usable server answers. */
+internal suspend fun firstResponsiveCatalogHost(hosts: List<String>, probe: suspend (String) -> Boolean): String? = coroutineScope {
+    val results = kotlinx.coroutines.channels.Channel<String?>(kotlinx.coroutines.channels.Channel.UNLIMITED)
     val semaphore = Semaphore(8)
-    hosts.map { host ->
-        async {
-            semaphore.withPermit {
-                val duration = probe(host)
-                duration?.let { host to it }
-            }
-        }
-    }.awaitAll().filterNotNull().minByOrNull { it.second }?.first
+    val jobs = hosts.map { host -> launch {
+        val available = try { semaphore.withPermit { probe(host) } }
+        catch (cancelled: CancellationException) { currentCoroutineContext().ensureActive(); false }
+        catch (_: Exception) { false }
+        results.send(host.takeIf { available })
+    } }
+    try {
+        repeat(hosts.size) { results.receive()?.let { return@coroutineScope it } }
+        null
+    } finally {
+        jobs.forEach { it.cancel() }
+        results.cancel()
+    }
 }
 
 internal suspend fun chooseCatalogServer(hosts: List<String>): String? {
-    val selected = fastestCatalogHost(hosts.shuffled().take(32)) { host ->
-        val start = android.os.SystemClock.elapsedRealtime()
+    val selected = firstResponsiveCatalogHost(hosts.shuffled().take(32)) { host ->
         try {
             val videos = withContext(Dispatchers.IO) {
                 catalogHttp.download("https://$host/api/v1/videos?count=1&nsfw=false").use { body ->
                     parsePeerTubeVideoPage(body.byteStream().readBytesUpTo(128 * 1024).toString(Charsets.UTF_8))
                 }
             }
-            if (videos.data.any { it.uuid.isNotBlank() }) android.os.SystemClock.elapsedRealtime() - start else null
+            videos.data.any { it.uuid.isNotBlank() }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            null
+            false
         }
     }
     return selected?.let { "https://$it" }

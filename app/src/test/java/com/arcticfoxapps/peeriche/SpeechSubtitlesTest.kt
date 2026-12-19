@@ -1,11 +1,35 @@
 package com.arcticfoxapps.peeriche
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SpeechSubtitlesTest {
+    @Test fun automaticSpeechSubtitlesRequireEnabledSettingReadyTracksAndAudio() {
+        assertTrue(shouldAutoCreateSpeechSubtitles(true, SubtitleAvailability(ready = true), true))
+        assertFalse(shouldAutoCreateSpeechSubtitles(false, SubtitleAvailability(ready = true), true))
+        assertFalse(shouldAutoCreateSpeechSubtitles(true, SubtitleAvailability(), true))
+        assertFalse(shouldAutoCreateSpeechSubtitles(true, SubtitleAvailability(ready = true, hasTracks = true), true))
+        assertFalse(shouldAutoCreateSpeechSubtitles(true, SubtitleAvailability(ready = true), false))
+    }
+
+    @Test fun automaticSelectionRespectsExplicitOffAndLeavesManualSelectionAlone() {
+        try {
+            SpeechSubtitles.startAutomatically("automatic")
+            assertEquals("automatic", SpeechSubtitles.active.value)
+            SpeechSubtitles.stopForMedia("automatic")
+            SpeechSubtitles.startAutomatically("automatic")
+            assertNull(SpeechSubtitles.active.value)
+            SpeechSubtitles.start("manual")
+            SpeechSubtitles.stopAutomatic("manual")
+            assertEquals("manual", SpeechSubtitles.active.value)
+            SpeechSubtitles.startAutomatically("next")
+            SpeechSubtitles.stopAutomatic("next")
+            assertNull(SpeechSubtitles.active.value)
+        } finally { SpeechSubtitles.stop() }
+    }
     private fun file(url: String, resolution: Int, size: Long, video: Boolean) =
         VideoFile(fileUrl = url, resolution = Resolution(resolution), size = size, hasVideo = video)
 

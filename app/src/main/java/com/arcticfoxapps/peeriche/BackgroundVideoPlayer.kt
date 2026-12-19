@@ -80,7 +80,8 @@ data class VideoCaption(val language: CaptionLanguage? = null, val captionPath: 
         onDispose { disposed = true; controller = null; MediaController.releaseFuture(future) }
     }
     val player = controller
-    val hasSubtitles = rememberSubtitleAvailability(player, video.sourceServer(server) + "|" + video.apiId())
+    val subtitleAvailability = rememberSubtitleAvailability(player, video.sourceServer(server) + "|" + video.apiId())
+    val hasSubtitles = subtitleAvailability.hasTracks
     // Subtitles created from the video's speech, while the user has asked for them for this video.
     val mediaId = video.sourceServer(server) + "|" + video.apiId()
     val speechFor by SpeechSubtitles.active.collectAsState()
@@ -126,7 +127,16 @@ data class VideoCaption(val language: CaptionLanguage? = null, val captionPath: 
     val speechAvailable = remember(options.speechSubtitles, video.isLive) {
         options.speechSubtitles && SpeechSubtitles.supported && !video.isLive && SpeechSubtitleModel.ready(context)
     }
-    LaunchedEffect(speechAvailable) { if (!speechAvailable && speechActive) SpeechSubtitles.stop() }
+    LaunchedEffect(speechAvailable, speechActive) { if (!speechAvailable && speechActive) SpeechSubtitles.stop() }
+    LaunchedEffect(mediaId, subtitleAvailability, speechAvailable, video) {
+        // Wait for the current item's tracks to be ready before choosing a fallback.
+        if (!subtitleAvailability.ready) return@LaunchedEffect
+        SpeechSubtitles.discardOtherMedia(mediaId)
+        if (subtitleAvailability.hasTracks) SpeechSubtitles.stopAutomatic(mediaId)
+        else if (shouldAutoCreateSpeechSubtitles(speechAvailable, subtitleAvailability, video.speechAudioUrl() != null)) {
+            SpeechSubtitles.startAutomatically(mediaId)
+        }
+    }
     val canChooseSubtitles = hasSubtitles || speechAvailable
     val controlsBottomInset = if (fullscreen) WindowInsets.systemBarsIgnoringVisibility.getBottom(androidx.compose.ui.platform.LocalDensity.current) else 0
     var playing by remember { mutableStateOf(false) }

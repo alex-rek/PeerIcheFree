@@ -194,6 +194,28 @@ interface InstanceDirectoryApi {
     @GET("api/v1/instances") suspend fun instances(@Query("start") start: Int = 0, @Query("count") count: Int = 50, @Query("search") search: String? = null): InstancePage
 }
 
+internal suspend fun loadLanguageFirst(server: String, languages: Set<String>, limit: Int = 30,
+    fetch: suspend (List<String>?) -> List<Video>): List<Video> {
+    if (languages.isEmpty()) return fetch(null)
+    return coroutineScope {
+        suspend fun attempt(filter: List<String>?): Result<List<Video>> = try {
+            Result.success(fetch(filter))
+        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+        catch (error: Exception) { Result.failure(error) }
+        val preferred = async { attempt(languages.sorted()) }
+        val all = async { attempt(null) }
+        val preferredResult = preferred.await()
+        val preferredVideos = mergeLanguageFirst(preferredResult.getOrDefault(emptyList()), emptyList(), server, limit)
+        if (preferredVideos.size >= limit) {
+            all.cancel()
+            return@coroutineScope preferredVideos
+        }
+        val allResult = all.await()
+        if (preferredResult.isFailure && allResult.isFailure) throw allResult.exceptionOrNull()!!
+        mergeLanguageFirst(preferredVideos, allResult.getOrDefault(emptyList()), server, limit)
+    }
+}
+
 object PeerTubeClients {
     private val retrofitCache = linkedMapOf<String, PeerTubeApi>()
     private val sepia by lazy { Retrofit.Builder().callFactory(ProxyNetwork.calls()).baseUrl("https://sepiasearch.org/").addConverterFactory(GsonConverterFactory.create()).build().create(SepiaApi::class.java) }
@@ -334,18 +356,8 @@ object PeerTubeClients {
      * With preferred languages, asks the server for those languages and, in parallel, for everything,
      * so a server with few such videos still fills Home. A failed language request falls back to the rest.
      */
-    private suspend fun languageFirst(server: String, languages: Set<String>, limit: Int = 30, fetch: suspend (List<String>?) -> List<Video>): List<Video> {
-        if (languages.isEmpty()) return fetch(null)
-        return coroutineScope {
-            val preferred = async {
-                try { fetch(languages.sorted()) }
-                catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-                catch (_: Exception) { emptyList() }
-            }
-            val all = async { fetch(null) }
-            mergeLanguageFirst(preferred.await(), all.await(), server, limit)
-        }
-    }
+    private suspend fun languageFirst(server: String, languages: Set<String>, limit: Int = 30, fetch: suspend (List<String>?) -> List<Video>): List<Video> =
+        loadLanguageFirst(server, languages, limit, fetch)
     suspend fun serverPage(host: String, page: Int, sensitive: Boolean): SearchPage {
         val start = page.coerceAtLeast(0) * 30
         val response = checkedVideoListing(host, start = start, local = true, sensitive = sensitive)

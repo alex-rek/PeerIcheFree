@@ -22,23 +22,32 @@ class ServerCatalogTest {
         try { updatedCatalog(saved, null, null); fail() } catch (_: IllegalArgumentException) { }
     }
 
-    @Test fun selectionChoosesLowestResponseTimeAndLimitsConcurrentRequests() = runBlocking {
+    @Test fun selectionLimitsConcurrentRequestsAndHandlesFailures() = runBlocking {
         var running = 0
         var maximum = 0
-        val selected = fastestCatalogHost((1..32).map { "server$it.example" }) { host ->
+        val selected = firstResponsiveCatalogHost((1..32).map { "server$it.example" }) { host ->
             running++
             maximum = maxOf(maximum, running)
             delay(2)
             running--
-            when (host) {
-                "server20.example" -> 12L
-                "server1.example" -> null
-                else -> 100L
-            }
+            if (host == "server1.example") error("offline")
+            false
         }
-        assertEquals("server20.example", selected)
+        assertNull(selected)
         assertTrue(maximum <= 8)
-        assertNull(fastestCatalogHost(listOf("offline.example")) { null })
+    }
+
+    @Test fun selectionCancelsSlowProbesAfterFirstUsableResponse() = runBlocking {
+        val started = CompletableDeferred<Unit>()
+        var cancelled = false
+        val selected = firstResponsiveCatalogHost(listOf("slow", "ready")) { host ->
+            if (host == "slow") {
+                try { started.complete(Unit); awaitCancellation() }
+                finally { cancelled = true }
+            } else { started.await(); true }
+        }
+        assertEquals("ready", selected)
+        assertTrue(cancelled)
     }
 
     @Test fun autoSelectionAppliesWhenNoExplicitConnectionOrAuthenticatedAccountExists() {
@@ -54,7 +63,7 @@ class ServerCatalogTest {
         var cancelled = false
         val started = CompletableDeferred<Unit>()
         val selection = launch {
-            fastestCatalogHost(listOf("slow.example")) {
+            firstResponsiveCatalogHost(listOf("slow.example")) {
                 try { started.complete(Unit); awaitCancellation() }
                 finally { cancelled = true }
             }

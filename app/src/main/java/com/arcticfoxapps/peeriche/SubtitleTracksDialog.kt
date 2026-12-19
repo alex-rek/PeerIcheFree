@@ -22,15 +22,21 @@ internal data class SubtitleTrackChoice(val group: TrackGroup, val index: Int, v
 
 // Observe available tracks, not selected cues: disabled subtitles and gaps between
 // cues must keep the controls visible. Ignore tracks left over from another video.
-@Composable internal fun rememberSubtitleAvailability(player: Player?, mediaId: String): Boolean {
-    fun available() = player?.currentMediaItem?.mediaId == mediaId &&
-        subtitleTrackChoices(player.currentTracks).isNotEmpty()
-    var available by remember(player, mediaId) { mutableStateOf(available()) }
+internal data class SubtitleAvailability(val ready: Boolean = false, val hasTracks: Boolean = false)
+
+@Composable internal fun rememberSubtitleAvailability(player: Player?, mediaId: String): SubtitleAvailability {
+    fun availability(): SubtitleAvailability {
+        val current = player ?: return SubtitleAvailability()
+        if (current.currentMediaItem?.mediaId != mediaId) return SubtitleAvailability()
+        val ready = current.playbackState == Player.STATE_READY || current.playbackState == Player.STATE_ENDED
+        return SubtitleAvailability(ready, subtitleTrackChoices(current.currentTracks).isNotEmpty())
+    }
+    var available by remember(player, mediaId) { mutableStateOf(availability()) }
     DisposableEffect(player, mediaId) {
         val listener = object : Player.Listener {
-            override fun onEvents(player: Player, events: Player.Events) { available = available() }
+            override fun onEvents(player: Player, events: Player.Events) { available = availability() }
         }
-        available = available()
+        available = availability()
         player?.addListener(listener)
         onDispose { player?.removeListener(listener) }
     }
@@ -70,7 +76,7 @@ internal fun subtitleTrackChoices(tracks: Tracks): List<SubtitleTrackChoice> = t
     }
     val choices = subtitleTrackChoices(tracks)
     fun select(choice: SubtitleTrackChoice?) {
-        SpeechSubtitles.stop()
+        mediaId?.let(SpeechSubtitles::stopForMedia) ?: SpeechSubtitles.stop()
         if (player == null || !player.isCommandAvailable(Player.COMMAND_SET_TRACK_SELECTION_PARAMETERS)) return
         // A track can disappear during a quality change or subtitle translation.
         if (choice != null && subtitleTrackChoices(player.currentTracks).none { it.group == choice.group && it.index == choice.index }) return
@@ -97,7 +103,7 @@ internal fun subtitleTrackChoices(tracks: Tracks): List<SubtitleTrackChoice> = t
             }
             if(localAvailable && mediaId!=null) {
                 Row(Modifier.fillMaxWidth().clickable {
-                    SpeechSubtitles.stop()
+                    SpeechSubtitles.stopForMedia(mediaId)
                     SubtitleDisplaySelection.select(mediaId,"translated")
                     preferences.update { it.copy(subtitlesEnabled=true) }
                     player?.let { it.trackSelectionParameters=it.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT,false).build() }
