@@ -211,6 +211,9 @@ import java.util.Locale
             preferences.update { current -> current.copy(country = it) }
         } }
         item { SettingsRow(uiText(R.string.home_content), uiText(homeContentLabel(options.homeContent)), onClick = { homeContentDialog = true }) }
+        item { SettingsToggle(uiText(R.string.shorts_on_home), options.showShortsOnHome) { value ->
+            preferences.update { it.copy(showShortsOnHome = value) }
+        } }
         item { SettingsRow(uiText(R.string.home_languages), homeVideoLanguagesSummary(options.videoLanguages), onClick = { homeLanguagesDialog = true }) }
         item { SettingsToggle(uiText(R.string.history_recommendations), options.historyRecommendations, uiText(R.string.history_recommendations_summary)) { value ->
             preferences.update { it.copy(historyRecommendations = value) }

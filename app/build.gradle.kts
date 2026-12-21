@@ -42,8 +42,8 @@ android {
         ndk { abiFilters += "arm64-v8a" }
         minSdk = 28
         targetSdk = 36
-        versionCode = 9
-        versionName = "0.3.3"
+        versionCode = 10
+        versionName = "0.3.4"
         testInstrumentationRunner = "com.arcticfoxapps.peeriche.AuthSmokeInstrumentation"
     }
     compileOptions {

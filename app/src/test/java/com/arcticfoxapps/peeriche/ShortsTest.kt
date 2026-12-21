@@ -7,6 +7,20 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ShortsTest {
+    @Test fun homeShortsCanBeHiddenWithoutRemovingOtherVideos() {
+        val short = video("short")
+        val wide = video("wide", aspect = 1.7f)
+        val unknown = video("unknown", aspect = null)
+        val videos = listOf(short, wide, unknown)
+        assertEquals(videos, videos.filterHomeShorts(true))
+        assertEquals(listOf(wide, unknown), videos.filterHomeShorts(false))
+    }
+
+    @Test fun homeShortsSettingDefaultsOnAndPersistsOff() {
+        assertTrue(restoredAppOptions("""{"homeSort":"views"}""").showShortsOnHome)
+        val saved = com.google.gson.Gson().toJson(AppOptions(showShortsOnHome = false))
+        assertFalse(restoredAppOptions(saved).showShortsOnHome)
+    }
     private fun video(id: String, host: String = "a.org", seconds: Long = 30, aspect: Float? = 0.5625f, live: Boolean = false) =
         Video(uuid = id, name = id, host = host, duration = seconds, aspectRatio = aspect, isLive = live)
 

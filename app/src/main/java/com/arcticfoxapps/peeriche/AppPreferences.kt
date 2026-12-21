@@ -27,7 +27,8 @@ data class AppOptions(
     val subtitleLanguage: String = "", val subtitleSize: Int = 20, val subtitleColor: String = "white",
     val subtitleHorizontal: Int = 50, val subtitleBottom: Int = 8,
     /** Offer subtitles created from speech in the player; turned on once the recognition model is downloaded. */
-    val speechSubtitles: Boolean = false
+    val speechSubtitles: Boolean = false,
+    val showShortsOnHome: Boolean = true
 )
 
 internal fun translationLanguageForInterface(tags: List<String>): String = tags.firstNotNullOfOrNull { tag ->

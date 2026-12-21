@@ -26,6 +26,9 @@ internal fun homeContentLabel(mode: String): Int = when (mode) {
 /** Home works as a feed of new videos in these modes, so watched ones are left out; a single channel stays complete. */
 internal fun hidesWatchedOnHome(mode: String): Boolean = mode in setOf("recommended", "interests", "server")
 
+internal fun List<Video>.filterHomeShorts(showShorts: Boolean): List<Video> =
+    if (showShorts) this else filterNot { it.isShort() }
+
 internal fun homeChannel(value: String): PeerTubeChannel {
     val text = value.trim()
     val url = text.toHttpUrlOrNull()
